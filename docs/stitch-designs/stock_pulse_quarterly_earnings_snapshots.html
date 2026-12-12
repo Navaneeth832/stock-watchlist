@@ -1,0 +1,470 @@
+<!DOCTYPE html><html lang="en" class="dark"><head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Stock Pulse — Quarterly Earnings Snapshots</title>
+  <script src="https://cdn.tailwindcss.com?plugins=forms,container-queries"></script>
+  <script id="tailwind-config">/** @type {import('tailwindcss').Config} */
+globalThis.tailwind = globalThis.tailwind || {};
+globalThis.tailwind.config = {
+  darkMode: 'class',
+  theme: {
+    extend: {
+      colors: {
+        'gain': '#34D399',
+        'on-gain': '#022C22',
+        'gain-container': '#064E3B',
+        'on-gain-container': '#A7F3D0',
+        'loss': '#FB7185',
+        'on-loss': '#4C0519',
+        'loss-container': '#4C0519',
+        'on-loss-container': '#FECDD3',
+        'warning': '#FBBF24',
+        'on-warning': '#451A03',
+        'warning-container': '#451A03',
+        'on-warning-container': '#FDE68A',
+        'light-primary': '#004AC6',
+        'light-on-primary': '#FFFFFF',
+        'light-primary-container': '#2563EB',
+        'light-on-primary-container': '#EEEFFF',
+        'light-secondary': '#495C95',
+        'light-on-secondary': '#FFFFFF',
+        'light-secondary-container': '#ACBFFF',
+        'light-on-secondary-container': '#394C84',
+        'light-tertiary': '#943700',
+        'light-on-tertiary': '#FFFFFF',
+        'light-tertiary-container': '#BC4800',
+        'light-on-tertiary-container': '#FFEDE6',
+        'light-error': '#BA1A1A',
+        'light-on-error': '#FFFFFF',
+        'light-error-container': '#FFDAD6',
+        'light-on-error-container': '#93000A',
+        'light-background': '#FAF8FF',
+        'light-on-background': '#191B23',
+        'light-surface': '#FAF8FF',
+        'light-surface-dim': '#D9D9E5',
+        'light-surface-bright': '#FAF8FF',
+        'light-surface-container-lowest': '#FFFFFF',
+        'light-surface-container-low': '#F3F3FE',
+        'light-surface-container': '#EDEDF9',
+        'light-surface-container-high': '#E7E7F3',
+        'light-surface-container-highest': '#E1E2ED',
+        'light-on-surface': '#191B23',
+        'light-surface-variant': '#DFE1F4',
+        'light-on-surface-variant': '#434655',
+        'light-outline': '#737686',
+        'light-outline-variant': '#C3C6D7',
+        'light-inverse-surface': '#2E3039',
+        'light-inverse-on-surface': '#F0F0FB',
+        'light-inverse-primary': '#B4C5FF',
+        'dark-primary': '#B4C5FF',
+        'dark-on-primary': '#002A78',
+        'dark-primary-container': '#2563EB',
+        'dark-on-primary-container': '#EEEFFF',
+        'dark-secondary': '#B4C5FF',
+        'dark-on-secondary': '#182D63',
+        'dark-secondary-container': '#33467E',
+        'dark-on-secondary-container': '#A4B6F5',
+        'dark-tertiary': '#FFB596',
+        'dark-on-tertiary': '#581E00',
+        'dark-tertiary-container': '#BC4800',
+        'dark-on-tertiary-container': '#FFEDE6',
+        'dark-error': '#FFB4AB',
+        'dark-on-error': '#690005',
+        'dark-error-container': '#93000A',
+        'dark-on-error-container': '#FFDAD6',
+        'dark-background': '#06110C',
+        'dark-on-background': '#E2EFE9',
+        'dark-surface': '#06110C',
+        'dark-surface-dim': '#050D09',
+        'dark-surface-bright': '#1E332A',
+        'dark-surface-container-lowest': '#040B08',
+        'dark-surface-container-low': '#0B1A13',
+        'dark-surface-container': '#10221A',
+        'dark-surface-container-high': '#162B22',
+        'dark-surface-container-highest': '#1E372C',
+        'dark-on-surface': '#E2EFE9',
+        'dark-surface-variant': '#274136',
+        'dark-on-surface-variant': '#B6CEC3',
+        'dark-outline': '#7A998B',
+        'dark-outline-variant': '#243D32',
+        'dark-inverse-surface': '#E2EFE9',
+        'dark-inverse-on-surface': '#182921',
+        'dark-inverse-primary': '#0053DB',
+      },
+      borderRadius: {
+        'sm': '6px',
+        'DEFAULT': '8px',
+        'md': '12px',
+        'lg': '16px',
+        'xl': '20px',
+        'full': '9999px',
+      },
+      spacing: {
+        'gutter-xs': '4px',
+        'gutter-sm': '8px',
+        'gutter-md': '12px',
+        'gutter-lg': '16px',
+        'gutter-xl': '24px',
+        'section': '24px',
+        'page-margin': '16px',
+      },
+      fontFamily: {
+        'display': ['"Mulish"', 'sans-serif'],
+        'headline': ['"Mulish"', 'sans-serif'],
+        'title': ['"Radio Canada Big"', 'sans-serif'],
+        'body': ['"Radio Canada Big"', 'sans-serif'],
+        'label': ['"Radio Canada Big"', 'sans-serif'],
+        'mono': ['"Red Hat Mono"', 'monospace'],
+      },
+      fontSize: {
+        'display-lg': ['36px', { lineHeight: '42px', letterSpacing: '-0.5px', fontWeight: '700' }],
+        'display-lg-mobile': ['28px', { lineHeight: '34px', letterSpacing: '-0.4px', fontWeight: '700' }],
+        'headline-lg': ['22px', { lineHeight: '28px', letterSpacing: '-0.25px', fontWeight: '700' }],
+        'headline-md': ['18px', { lineHeight: '24px', letterSpacing: '-0.15px', fontWeight: '700' }],
+        'title-md': ['15px', { lineHeight: '20px', letterSpacing: '0px', fontWeight: '600' }],
+        'body-md': ['14px', { lineHeight: '20px', letterSpacing: '0px', fontWeight: '400' }],
+        'body-sm': ['12px', { lineHeight: '16px', letterSpacing: '0.1px', fontWeight: '400' }],
+        'label-lg': ['14px', { lineHeight: '18px', letterSpacing: '0.1px', fontWeight: '600' }],
+        'label-sm': ['12px', { lineHeight: '16px', letterSpacing: '0.3px', fontWeight: '600' }],
+        'mono-lg': ['16px', { lineHeight: '20px', letterSpacing: '-0.2px', fontWeight: '600' }],
+        'mono-md': ['13px', { lineHeight: '18px', letterSpacing: '0px', fontWeight: '500' }],
+        'mono-sm': ['12px', { lineHeight: '16px', letterSpacing: '0.2px', fontWeight: '500' }],
+      },
+      transitionDuration: {
+        'state-change': '100ms',
+        'surface-enter': '220ms',
+        'surface-exit': '150ms',
+      },
+      transitionDelay: {
+        'state-change': '0ms',
+        'surface-enter': '0ms',
+        'surface-exit': '0ms',
+      },
+      transitionTimingFunction: {
+        'state-change': 'ease-out',
+        'surface-enter': 'cubic-bezier(0.2, 0, 0, 1)',
+        'surface-exit': 'cubic-bezier(0.3, 0, 1, 1)',
+      },
+    },
+  },
+};
+if (typeof module !== 'undefined') module.exports = globalThis.tailwind.config;
+</script>
+  <link href="https://fonts.googleapis.com/css2?family=Mulish:wght@600;700&amp;family=Radio+Canada+Big:wght@400;500;600;700&amp;family=Red+Hat+Mono:wght@500;600&amp;display=swap" rel="stylesheet">
+  <link href="https://fonts.googleapis.com/css2?family=Material+Symbols+Outlined:wght,FILL@100..700,0..1&amp;display=block" rel="stylesheet">
+  <style>
+    .material-symbols-outlined, .material-symbols-rounded, .material-symbols-sharp, .material-icons {
+      display: inline-block;
+      width: 1em;
+      height: 1em;
+      line-height: 1 !important;
+      box-sizing: content-box;
+      overflow: hidden;
+      white-space: nowrap;
+      direction: ltr;
+      vertical-align: middle;
+    }
+    [hidden] { display: none !important; }
+    .no-scrollbar::-webkit-scrollbar { display: none; }
+    .no-scrollbar { -ms-overflow-style: none; scrollbar-width: none; }
+  </style>
+</head>
+<body class="bg-light-surface dark:bg-dark-surface text-light-on-surface dark:text-dark-on-surface font-body antialiased">
+  <div class="min-h-[884px] max-w-md mx-auto flex flex-col bg-light-surface dark:bg-dark-surface relative" data-stitch-vh="min-h-[884px]===min-h-screen">
+
+    <!-- Top Header (Shell Parity) -->
+    <header class="sticky top-0 z-20 bg-light-surface-container-lowest dark:bg-dark-surface-container-lowest border-b border-light-outline-variant dark:border-dark-outline-variant px-page-margin py-gutter-md flex flex-col gap-gutter-sm">
+      <div class="flex items-center justify-between gap-gutter-sm">
+        <div class="flex items-center gap-gutter-sm">
+          <span class="inline-flex items-center justify-center w-9 h-9 rounded-md bg-light-surface-container-high dark:bg-dark-surface-container-high border border-light-outline-variant dark:border-dark-outline-variant shrink-0">
+            <svg width="24" height="24" viewBox="0 0 24 24" fill="none" aria-hidden="true">
+              <rect x="2" y="2" width="20" height="20" rx="5" fill="#064E3B" stroke="#34D399" stroke-width="1.2"></rect>
+              <path d="M5.5 13.5H8.5L10.5 8.5L13.5 16L15.5 11.5H18.5" stroke="#34D399" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"></path>
+              <circle cx="18.5" cy="11.5" r="1.5" fill="#A7F3D0"></circle>
+            </svg>
+          </span>
+          <h1 class="font-headline text-headline-md tracking-tight text-light-on-surface dark:text-dark-on-surface flex items-baseline gap-gutter-xs" data-design-text-token="headline-md">
+            <span>Stock</span><span class="text-gain">Pulse</span>
+          </h1>
+        </div>
+
+        <!-- COMPONENT: badge-status -->
+        <span data-component-id="badge-status" data-component-type="badge" data-component-variant="status" role="status" class="inline-flex items-center gap-gutter-xs px-gutter-sm py-gutter-xs rounded-full bg-gain-container text-on-gain-container font-mono text-mono-sm tabular-nums">
+          <span class="w-2 h-2 rounded-full bg-gain"></span>
+          <span data-design-text-token="mono-sm">WS Live</span>
+        </span>
+      </div>
+
+      <div class="flex items-center justify-between gap-gutter-sm">
+        <!-- COMPONENT: badge-warning -->
+        <span data-component-id="badge-warning" data-component-type="badge" data-component-variant="warning" role="status" class="inline-flex items-center gap-gutter-xs px-gutter-sm py-gutter-xs rounded-full bg-light-surface-container-high dark:bg-dark-surface-container-high border border-light-outline-variant dark:border-dark-outline-variant text-light-primary dark:text-dark-primary font-mono text-mono-sm tabular-nums">
+          <span class="material-symbols-outlined text-body-sm" aria-hidden="true">bolt</span>
+          <span data-design-text-token="mono-sm">Redis Cache Hit: 2ms</span>
+        </span>
+
+        <span class="font-mono text-mono-sm text-light-on-surface-variant dark:text-dark-on-surface-variant tabular-nums" data-design-text-token="mono-sm">US &amp; NSE</span>
+      </div>
+    </header>
+
+    <!-- Main Content: Quarterly Earnings Snapshots -->
+    <main class="flex-1 px-page-margin pt-gutter-lg pb-24 flex flex-col gap-section">
+
+      <!-- Ticker Selector Bar -->
+      <section aria-labelledby="ticker-selector-heading" class="flex flex-col gap-gutter-md">
+        <div class="flex items-center justify-between">
+          <h2 id="ticker-selector-heading" class="font-headline text-headline-md text-light-on-surface dark:text-dark-on-surface" data-design-text-token="headline-md">Earnings Snapshots</h2>
+          <span id="quarter-label" class="font-mono text-mono-sm text-light-on-surface-variant dark:text-dark-on-surface-variant tabular-nums" data-design-text-token="mono-sm">Q3 FY26 vs Q2</span>
+        </div>
+
+        <div role="tablist" aria-label="Select ticker" class="grid grid-cols-4 p-gutter-xs rounded-md bg-light-surface-container-lowest dark:bg-dark-surface-container-lowest border border-light-outline-variant dark:border-dark-outline-variant gap-gutter-xs">
+          <button role="tab" type="button" id="ticker-tab-NVDA" aria-selected="true" onclick="selectTicker(&#39;NVDA&#39;)" class="py-gutter-sm px-gutter-xs rounded-sm bg-light-primary-container dark:bg-dark-primary-container text-light-on-primary-container dark:text-dark-on-primary-container font-label text-label-sm text-center">
+            <span data-design-text-token="label-sm">NVDA</span>
+          </button>
+          <button role="tab" type="button" id="ticker-tab-AAPL" aria-selected="false" onclick="selectTicker(&#39;AAPL&#39;)" class="py-gutter-sm px-gutter-xs rounded-sm text-light-on-surface-variant dark:text-dark-on-surface-variant font-label text-label-sm text-center">
+            <span data-design-text-token="label-sm">AAPL</span>
+          </button>
+          <button role="tab" type="button" id="ticker-tab-RELIANCE" aria-selected="false" onclick="selectTicker(&#39;RELIANCE&#39;)" class="py-gutter-sm px-gutter-xs rounded-sm text-light-on-surface-variant dark:text-dark-on-surface-variant font-label text-label-sm text-center">
+            <span data-design-text-token="label-sm">RELIANCE</span>
+          </button>
+          <button role="tab" type="button" id="ticker-tab-TCS" aria-selected="false" onclick="selectTicker(&#39;TCS&#39;)" class="py-gutter-sm px-gutter-xs rounded-sm text-light-on-surface-variant dark:text-dark-on-surface-variant font-label text-label-sm text-center">
+            <span data-design-text-token="label-sm">TCS</span>
+          </button>
+        </div>
+      </section>
+
+      <!-- Side-by-Side Comparison KPI Cards -->
+      <section aria-labelledby="kpi-comparison-heading" class="flex flex-col gap-gutter-md">
+        <div class="flex items-center justify-between">
+          <h3 id="kpi-comparison-heading" class="font-title text-title-md text-light-on-surface dark:text-dark-on-surface" data-design-text-token="title-md">Quarterly Performance</h3>
+          <span class="font-body text-body-sm text-light-on-surface-variant dark:text-dark-on-surface-variant" data-design-text-token="body-sm">Current vs Previous</span>
+        </div>
+
+        <div id="kpi-cards-container" class="flex flex-col gap-gutter-sm">
+          <!-- Revenue KPI -->
+          <!-- COMPONENT: card-elevated -->
+          <article data-component-id="card-elevated" data-component-type="card" data-component-variant="elevated" class="p-gutter-md rounded-md bg-light-surface-container dark:bg-dark-surface-container border border-light-outline-variant dark:border-dark-outline-variant flex flex-col gap-gutter-sm">
+            <header class="flex items-center justify-between gap-gutter-sm">
+              <span class="font-label text-label-lg text-light-on-surface dark:text-dark-on-surface" data-design-text-token="label-lg">Revenue</span>
+              <span class="px-gutter-sm py-gutter-xs rounded-sm bg-gain-container text-on-gain-container font-mono text-mono-sm tabular-nums" data-design-text-token="mono-sm">+94.2% YoY</span>
+            </header>
+            <div class="grid grid-cols-2 gap-gutter-md pt-gutter-xs border-t border-light-outline-variant dark:border-dark-outline-variant">
+              <div class="flex flex-col gap-gutter-xs">
+                <span class="font-body text-body-sm text-light-on-surface-variant dark:text-dark-on-surface-variant" data-design-text-token="body-sm">Current Quarter</span>
+                <span class="font-mono text-mono-lg text-light-on-surface dark:text-dark-on-surface tabular-nums" data-design-text-token="mono-lg">$35.08B</span>
+              </div>
+              <div class="flex flex-col gap-gutter-xs border-l border-light-outline-variant dark:border-dark-outline-variant pl-gutter-md">
+                <span class="font-body text-body-sm text-light-on-surface-variant dark:text-dark-on-surface-variant" data-design-text-token="body-sm">Previous Quarter</span>
+                <span class="font-mono text-mono-lg text-light-on-surface-variant dark:text-dark-on-surface-variant tabular-nums" data-design-text-token="mono-lg">$30.04B</span>
+              </div>
+            </div>
+          </article>
+
+          <!-- Net Profit KPI -->
+          <!-- COMPONENT: card-elevated -->
+          <article data-component-id="card-elevated" data-component-type="card" data-component-variant="elevated" class="p-gutter-md rounded-md bg-light-surface-container dark:bg-dark-surface-container border border-light-outline-variant dark:border-dark-outline-variant flex flex-col gap-gutter-sm">
+            <header class="flex items-center justify-between gap-gutter-sm">
+              <span class="font-label text-label-lg text-light-on-surface dark:text-dark-on-surface" data-design-text-token="label-lg">Net Profit</span>
+              <span class="px-gutter-sm py-gutter-xs rounded-sm bg-gain-container text-on-gain-container font-mono text-mono-sm tabular-nums" data-design-text-token="mono-sm">+108.6% YoY</span>
+            </header>
+            <div class="grid grid-cols-2 gap-gutter-md pt-gutter-xs border-t border-light-outline-variant dark:border-dark-outline-variant">
+              <div class="flex flex-col gap-gutter-xs">
+                <span class="font-body text-body-sm text-light-on-surface-variant dark:text-dark-on-surface-variant" data-design-text-token="body-sm">Current Quarter</span>
+                <span class="font-mono text-mono-lg text-light-on-surface dark:text-dark-on-surface tabular-nums" data-design-text-token="mono-lg">$19.31B</span>
+              </div>
+              <div class="flex flex-col gap-gutter-xs border-l border-light-outline-variant dark:border-dark-outline-variant pl-gutter-md">
+                <span class="font-body text-body-sm text-light-on-surface-variant dark:text-dark-on-surface-variant" data-design-text-token="body-sm">Previous Quarter</span>
+                <span class="font-mono text-mono-lg text-light-on-surface-variant dark:text-dark-on-surface-variant tabular-nums" data-design-text-token="mono-lg">$16.60B</span>
+              </div>
+            </div>
+          </article>
+
+          <!-- Operating Margin KPI -->
+          <!-- COMPONENT: card-elevated -->
+          <article data-component-id="card-elevated" data-component-type="card" data-component-variant="elevated" class="p-gutter-md rounded-md bg-light-surface-container dark:bg-dark-surface-container border border-light-outline-variant dark:border-dark-outline-variant flex flex-col gap-gutter-sm">
+            <header class="flex items-center justify-between gap-gutter-sm">
+              <span class="font-label text-label-lg text-light-on-surface dark:text-dark-on-surface" data-design-text-token="label-lg">Operating Margin</span>
+              <span class="px-gutter-sm py-gutter-xs rounded-sm bg-loss-container text-on-loss-container font-mono text-mono-sm tabular-nums" data-design-text-token="mono-sm">-1.4% YoY</span>
+            </header>
+            <div class="grid grid-cols-2 gap-gutter-md pt-gutter-xs border-t border-light-outline-variant dark:border-dark-outline-variant">
+              <div class="flex flex-col gap-gutter-xs">
+                <span class="font-body text-body-sm text-light-on-surface-variant dark:text-dark-on-surface-variant" data-design-text-token="body-sm">Current Quarter</span>
+                <span class="font-mono text-mono-lg text-light-on-surface dark:text-dark-on-surface tabular-nums" data-design-text-token="mono-lg">62.3%</span>
+              </div>
+              <div class="flex flex-col gap-gutter-xs border-l border-light-outline-variant dark:border-dark-outline-variant pl-gutter-md">
+                <span class="font-body text-body-sm text-light-on-surface-variant dark:text-dark-on-surface-variant" data-design-text-token="body-sm">Previous Quarter</span>
+                <span class="font-mono text-mono-lg text-light-on-surface-variant dark:text-dark-on-surface-variant tabular-nums" data-design-text-token="mono-lg">63.7%</span>
+              </div>
+            </div>
+          </article>
+        </div>
+      </section>
+
+      <!-- Market News Feed -->
+      <section aria-labelledby="market-news-heading" class="flex flex-col gap-gutter-md">
+        <div class="flex items-center justify-between">
+          <h3 id="market-news-heading" class="font-headline text-headline-md text-light-on-surface dark:text-dark-on-surface" data-design-text-token="headline-md">Market News</h3>
+          <span class="font-mono text-mono-sm text-light-on-surface-variant dark:text-dark-on-surface-variant tabular-nums" data-design-text-token="mono-sm">Live Sentiment</span>
+        </div>
+
+        <div id="news-feed-container" class="flex flex-col gap-gutter-sm">
+          <!-- News 1 -->
+          <article class="p-gutter-md rounded-md bg-light-surface-container-low dark:bg-dark-surface-container-low border border-light-outline-variant dark:border-dark-outline-variant flex flex-col gap-gutter-sm">
+            <div class="flex items-center justify-between gap-gutter-sm">
+              <span class="font-mono text-mono-sm text-light-on-surface-variant dark:text-dark-on-surface-variant tabular-nums" data-design-text-token="mono-sm">Bloomberg · 14m ago</span>
+              <span class="px-gutter-sm py-gutter-xs rounded-sm bg-gain-container text-on-gain-container font-label text-label-sm" data-design-text-token="label-sm">Bullish</span>
+            </div>
+            <h4 class="font-title text-title-md text-light-on-surface dark:text-dark-on-surface text-pretty" data-design-text-token="title-md">Blackwell rack shipments accelerate ahead of hyperscaler Q4 capex cycle</h4>
+          </article>
+
+          <!-- News 2 -->
+          <article class="p-gutter-md rounded-md bg-light-surface-container-low dark:bg-dark-surface-container-low border border-light-outline-variant dark:border-dark-outline-variant flex flex-col gap-gutter-sm">
+            <div class="flex items-center justify-between gap-gutter-sm">
+              <span class="font-mono text-mono-sm text-light-on-surface-variant dark:text-dark-on-surface-variant tabular-nums" data-design-text-token="mono-sm">Reuters · 1h ago</span>
+              <span class="px-gutter-sm py-gutter-xs rounded-sm bg-warning-container text-on-warning-container font-label text-label-sm" data-design-text-token="label-sm">Neutral</span>
+            </div>
+            <h4 class="font-title text-title-md text-light-on-surface dark:text-dark-on-surface text-pretty" data-design-text-token="title-md">Foundry packaging capacity remains tight through mid-2027 guidance</h4>
+          </article>
+
+          <!-- News 3 -->
+          <article class="p-gutter-md rounded-md bg-light-surface-container-low dark:bg-dark-surface-container-low border border-light-outline-variant dark:border-dark-outline-variant flex flex-col gap-gutter-sm">
+            <div class="flex items-center justify-between gap-gutter-sm">
+              <span class="font-mono text-mono-sm text-light-on-surface-variant dark:text-dark-on-surface-variant tabular-nums" data-design-text-token="mono-sm">Financial Times · 3h ago</span>
+              <span class="px-gutter-sm py-gutter-xs rounded-sm bg-loss-container text-on-loss-container font-label text-label-sm" data-design-text-token="label-sm">Bearish</span>
+            </div>
+            <h4 class="font-title text-title-md text-light-on-surface dark:text-dark-on-surface text-pretty" data-design-text-token="title-md">Gross margin compression flagged on initial next-gen silicon ramp</h4>
+          </article>
+        </div>
+      </section>
+    </main>
+
+    <!-- Bottom Navigation Tabs (Shell Parity) -->
+    <nav aria-label="Primary navigation" class="fixed bottom-0 left-0 right-0 z-30 max-w-md mx-auto bg-light-surface-container-low dark:bg-dark-surface-container-low border-t border-light-outline-variant dark:border-dark-outline-variant">
+      <!-- COMPONENT: tabs-with-icon -->
+      <div data-component-id="tabs-with-icon" data-component-type="tabs" data-component-variant="with-icon">
+        <div role="tablist" aria-label="Primary navigation" class="grid grid-cols-3 py-gutter-sm px-gutter-sm">
+          <a role="tab" id="tab-watchlist" aria-selected="false" href="../watchlist-alerts/StockPulseWatchlist.html" tabindex="-1" class="flex flex-col items-center justify-center gap-gutter-xs py-gutter-xs text-center text-light-on-surface-variant dark:text-dark-on-surface-variant font-label text-label-sm">
+            <span class="material-symbols-outlined text-headline-md" aria-hidden="true">candlestick_chart</span>
+            <span data-design-text-token="label-sm">Watchlist</span>
+          </a>
+
+          <a role="tab" id="tab-portfolio" aria-selected="false" href="../portfolio-dividends/PortfolioDividendCalendar.html" tabindex="-1" class="flex flex-col items-center justify-center gap-gutter-xs py-gutter-xs text-center text-light-on-surface-variant dark:text-dark-on-surface-variant font-label text-label-sm">
+            <span class="material-symbols-outlined text-headline-md" aria-hidden="true">pie_chart</span>
+            <span data-design-text-token="label-sm">Portfolio &amp; Dividends</span>
+          </a>
+
+          <a role="tab" id="tab-earnings" aria-selected="true" href="#top" tabindex="0" class="flex flex-col items-center justify-center gap-gutter-xs py-gutter-xs text-center text-light-primary dark:text-dark-primary font-label text-label-sm">
+            <span class="material-symbols-outlined text-headline-md" aria-hidden="true" style="font-variation-settings: &#39;FILL&#39; 1;">event_upcoming</span>
+            <span data-design-text-token="label-sm">Earnings</span>
+          </a>
+        </div>
+      </div>
+    </nav>
+
+  </div>
+
+  <script>
+    const EARNINGS_DATA = {
+      NVDA: {
+        quarter: 'Q3 FY26 vs Q2',
+        kpis: [
+          { label: 'Revenue', yoy: '+94.2% YoY', positive: true, curr: '$35.08B', prev: '$30.04B' },
+          { label: 'Net Profit', yoy: '+108.6% YoY', positive: true, curr: '$19.31B', prev: '$16.60B' },
+          { label: 'Operating Margin', yoy: '-1.4% YoY', positive: false, curr: '62.3%', prev: '63.7%' }
+        ],
+        news: [
+          { source: 'Bloomberg · 14m ago', sentiment: 'Bullish', badge: 'bg-gain-container text-on-gain-container', title: 'Blackwell rack shipments accelerate ahead of hyperscaler Q4 capex cycle' },
+          { source: 'Reuters · 1h ago', sentiment: 'Neutral', badge: 'bg-warning-container text-on-warning-container', title: 'Foundry packaging capacity remains tight through mid-2027 guidance' },
+          { source: 'Financial Times · 3h ago', sentiment: 'Bearish', badge: 'bg-loss-container text-on-loss-container', title: 'Gross margin compression flagged on initial next-gen silicon ramp' }
+        ]
+      },
+      AAPL: {
+        quarter: 'Q4 FY26 vs Q3',
+        kpis: [
+          { label: 'Revenue', yoy: '+6.1% YoY', positive: true, curr: '$94.93B', prev: '$85.78B' },
+          { label: 'Net Profit', yoy: '+4.8% YoY', positive: true, curr: '$24.12B', prev: '$21.45B' },
+          { label: 'Operating Margin', yoy: '+0.9% YoY', positive: true, curr: '31.2%', prev: '29.6%' }
+        ],
+        news: [
+          { source: 'CNBC · 22m ago', sentiment: 'Bullish', badge: 'bg-gain-container text-on-gain-container', title: 'Services recurring revenue hits all-time quarterly record at $25.8B' },
+          { source: 'WSJ · 2h ago', sentiment: 'Neutral', badge: 'bg-warning-container text-on-warning-container', title: 'Greater China handset share holds steady ahead of holiday refresh' }
+        ]
+      },
+      RELIANCE: {
+        quarter: 'Q2 FY27 vs Q1',
+        kpis: [
+          { label: 'Revenue', yoy: '+11.4% YoY', positive: true, curr: '₹2.41L Cr', prev: '₹2.36L Cr' },
+          { label: 'Net Profit', yoy: '+8.2% YoY', positive: true, curr: '₹19,323 Cr', prev: '₹17,445 Cr' },
+          { label: 'Operating Margin', yoy: '-0.6% YoY', positive: false, curr: '17.1%', prev: '17.7%' }
+        ],
+        news: [
+          { source: 'Economic Times · 35m ago', sentiment: 'Bullish', badge: 'bg-gain-container text-on-gain-container', title: 'Jio ARPU expands to ₹204 as 5G subscriber base crosses 155M' },
+          { source: 'Mint · 3h ago', sentiment: 'Bearish', badge: 'bg-loss-container text-on-loss-container', title: 'O2C refining spreads soften amid regional petrochemical oversupply' }
+        ]
+      },
+      TCS: {
+        quarter: 'Q2 FY27 vs Q1',
+        kpis: [
+          { label: 'Revenue', yoy: '+7.6% YoY', positive: true, curr: '₹64,259 Cr', prev: '₹62,613 Cr' },
+          { label: 'Net Profit', yoy: '+5.0% YoY', positive: true, curr: '₹11,909 Cr', prev: '₹12,040 Cr' },
+          { label: 'Operating Margin', yoy: '-0.5% YoY', positive: false, curr: '24.1%', prev: '24.7%' }
+        ],
+        news: [
+          { source: 'Moneycontrol · 48m ago', sentiment: 'Neutral', badge: 'bg-warning-container text-on-warning-container', title: 'BFSI deal pipeline steady at $8.6B TCV despite cautious US discretionary spend' },
+          { source: 'Business Standard · 4h ago', sentiment: 'Bullish', badge: 'bg-gain-container text-on-gain-container', title: 'GenAI transformation engagements double quarter-over-quarter' }
+        ]
+      }
+    };
+
+    function selectTicker(symbol) {
+      const data = EARNINGS_DATA[symbol];
+      if (!data) return;
+
+      ['NVDA', 'AAPL', 'RELIANCE', 'TCS'].forEach(t => {
+        const btn = document.getElementById('ticker-tab-' + t);
+        const active = t === symbol;
+        btn.setAttribute('aria-selected', active ? 'true' : 'false');
+        btn.className = active
+          ? 'py-gutter-sm px-gutter-xs rounded-sm bg-light-primary-container dark:bg-dark-primary-container text-light-on-primary-container dark:text-dark-on-primary-container font-label text-label-sm text-center'
+          : 'py-gutter-sm px-gutter-xs rounded-sm text-light-on-surface-variant dark:text-dark-on-surface-variant font-label text-label-sm text-center';
+      });
+
+      document.getElementById('quarter-label').textContent = data.quarter;
+
+      const kpiContainer = document.getElementById('kpi-cards-container');
+      kpiContainer.innerHTML = data.kpis.map(k => {
+        const badgeCls = k.positive ? 'bg-gain-container text-on-gain-container' : 'bg-loss-container text-on-loss-container';
+        return `
+          <article data-component-id="card-elevated" data-component-type="card" data-component-variant="elevated" class="p-gutter-md rounded-md bg-light-surface-container dark:bg-dark-surface-container border border-light-outline-variant dark:border-dark-outline-variant flex flex-col gap-gutter-sm">
+            <header class="flex items-center justify-between gap-gutter-sm">
+              <span class="font-label text-label-lg text-light-on-surface dark:text-dark-on-surface" data-design-text-token="label-lg">${k.label}</span>
+              <span class="px-gutter-sm py-gutter-xs rounded-sm ${badgeCls} font-mono text-mono-sm tabular-nums" data-design-text-token="mono-sm">${k.yoy}</span>
+            </header>
+            <div class="grid grid-cols-2 gap-gutter-md pt-gutter-xs border-t border-light-outline-variant dark:border-dark-outline-variant">
+              <div class="flex flex-col gap-gutter-xs">
+                <span class="font-body text-body-sm text-light-on-surface-variant dark:text-dark-on-surface-variant" data-design-text-token="body-sm">Current Quarter</span>
+                <span class="font-mono text-mono-lg text-light-on-surface dark:text-dark-on-surface tabular-nums" data-design-text-token="mono-lg">${k.curr}</span>
+              </div>
+              <div class="flex flex-col gap-gutter-xs border-l border-light-outline-variant dark:border-dark-outline-variant pl-gutter-md">
+                <span class="font-body text-body-sm text-light-on-surface-variant dark:text-dark-on-surface-variant" data-design-text-token="body-sm">Previous Quarter</span>
+                <span class="font-mono text-mono-lg text-light-on-surface-variant dark:text-dark-on-surface-variant tabular-nums" data-design-text-token="mono-lg">${k.prev}</span>
+              </div>
+            </div>
+          </article>
+        `;
+      }).join('');
+
+      const newsContainer = document.getElementById('news-feed-container');
+      newsContainer.innerHTML = data.news.map(n => `
+        <article class="p-gutter-md rounded-md bg-light-surface-container-low dark:bg-dark-surface-container-low border border-light-outline-variant dark:border-dark-outline-variant flex flex-col gap-gutter-sm">
+          <div class="flex items-center justify-between gap-gutter-sm">
+            <span class="font-mono text-mono-sm text-light-on-surface-variant dark:text-dark-on-surface-variant tabular-nums" data-design-text-token="mono-sm">${n.source}</span>
+            <span class="px-gutter-sm py-gutter-xs rounded-sm ${n.badge} font-label text-label-sm" data-design-text-token="label-sm">${n.sentiment}</span>
+          </div>
+          <h4 class="font-title text-title-md text-light-on-surface dark:text-dark-on-surface text-pretty" data-design-text-token="title-md">${n.title}</h4>
+        </article>
+      `).join('');
+    }
+  </script>
+
+
+</body></html>

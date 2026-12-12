@@ -1,6 +1,14 @@
 fastapi
 uvicorn[standard]
 prometheus-fastapi-instrumentator
+prometheus-client
 pydantic
+pydantic-settings
+asyncpg
+motor
+redis>=5.0
+aio-pika>=9.4
 ruff
 bandit
+pytest
+httpx

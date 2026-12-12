@@ -8,12 +8,16 @@
   ],
   "scripts": {
     "lint": "eslint .",
+    "web": "npm --workspace=shell-app run web",
+    "build:web": "npm --workspace=shell-app run build:web",
     "infra:up": "docker compose -f infra/docker-compose.yml up -d",
     "infra:down": "docker compose -f infra/docker-compose.yml down"
   },
   "devDependencies": {
     "@eslint/js": "^10.0.1",
     "eslint": "^10.17.0",
-    "globals": "^17.15.0"
+    "globals": "^17.15.0",
+    "typescript": "^6.0.3",
+    "typescript-eslint": "^8.75.0"
   }
 }
