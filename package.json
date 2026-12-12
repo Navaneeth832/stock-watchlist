@@ -1,0 +1,19 @@
+{
+  "name": "stock-pulse",
+  "version": "1.0.0",
+  "private": true,
+  "workspaces": [
+    "apps/shell-app",
+    "packages/*"
+  ],
+  "scripts": {
+    "lint": "eslint .",
+    "infra:up": "docker compose -f infra/docker-compose.yml up -d",
+    "infra:down": "docker compose -f infra/docker-compose.yml down"
+  },
+  "devDependencies": {
+    "@eslint/js": "^10.0.1",
+    "eslint": "^10.17.0",
+    "globals": "^17.15.0"
+  }
+}
