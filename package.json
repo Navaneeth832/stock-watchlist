@@ -10,7 +10,10 @@
     "lint": "eslint .",
     "web": "npm --workspace=shell-app run web",
     "build:web": "npm --workspace=shell-app run build:web",
-    "infra:up": "docker compose -f infra/docker-compose.yml up -d",
+    "up": "docker compose up -d --build",
+    "down": "docker compose down",
+    "logs": "docker compose logs -f",
+    "infra:up": "docker compose -f infra/docker-compose.yml up -d postgres mongodb redis rabbitmq prometheus grafana",
     "infra:down": "docker compose -f infra/docker-compose.yml down"
   },
   "devDependencies": {

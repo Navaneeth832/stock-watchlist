@@ -3,13 +3,18 @@ services:
     image: postgres:16-alpine
     container_name: stockpulse-postgres
     ports:
-      - "5432:5432"
+      - "${POSTGRES_HOST_PORT:-5433}:5432"
     environment:
       POSTGRES_DB: stockpulse
       POSTGRES_USER: admin
       POSTGRES_PASSWORD: password123
     volumes:
       - postgres_data:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U admin -d stockpulse"]
+      interval: 5s
+      timeout: 5s
+      retries: 10
 
   mongodb:
     image: mongo:7
@@ -21,6 +26,15 @@ services:
       MONGO_INITDB_ROOT_PASSWORD: password123
     volumes:
       - mongodb_data:/data/db
+    healthcheck:
+      test:
+        [
+          "CMD-SHELL",
+          "mongosh -u admin -p password123 --authenticationDatabase admin --eval 'db.adminCommand(\"ping\")' --quiet",
+        ]
+      interval: 5s
+      timeout: 5s
+      retries: 10
 
   redis:
     image: redis:7-alpine
@@ -29,6 +43,11 @@ services:
       - "6379:6379"
     volumes:
       - redis_data:/data
+    healthcheck:
+      test: ["CMD", "redis-cli", "ping"]
+      interval: 5s
+      timeout: 5s
+      retries: 10
 
   rabbitmq:
     image: rabbitmq:3-management-alpine
@@ -41,6 +60,123 @@ services:
       RABBITMQ_DEFAULT_PASS: password123
     volumes:
       - rabbitmq_data:/var/lib/rabbitmq
+    healthcheck:
+      test: ["CMD", "rabbitmq-diagnostics", "-q", "ping"]
+      interval: 5s
+      timeout: 5s
+      retries: 15
+      start_period: 10s
+
+  bff-server:
+    build:
+      context: ..
+      dockerfile: infra/Dockerfile.python
+      target: bff-server
+    container_name: stockpulse-bff
+    ports:
+      - "8000:8000"
+    environment:
+      APP_ENV: development
+      POSTGRES_DSN: postgresql://admin:password123@postgres:5432/stockpulse
+      MONGO_URI: mongodb://admin:password123@mongodb:27017
+      MONGO_DB: stockpulse
+      REDIS_URL: redis://redis:6379/0
+      RABBITMQ_URL: amqp://admin:password123@rabbitmq:5672/
+      AUTO_SEED_ON_STARTUP: "true"
+    depends_on:
+      postgres:
+        condition: service_healthy
+      mongodb:
+        condition: service_healthy
+      redis:
+        condition: service_healthy
+      rabbitmq:
+        condition: service_healthy
+    healthcheck:
+      test:
+        [
+          "CMD",
+          "python",
+          "-c",
+          "import json, urllib.request; data = json.loads(urllib.request.urlopen('http://127.0.0.1:8000/health').read()); assert data['status'] == 'ok'",
+        ]
+      interval: 5s
+      timeout: 5s
+      retries: 12
+      start_period: 10s
+    restart: unless-stopped
+
+  market-simulator:
+    build:
+      context: ..
+      dockerfile: infra/Dockerfile.python
+      target: market-simulator
+    container_name: stockpulse-market-simulator
+    ports:
+      - "8001:8001"
+    environment:
+      APP_ENV: development
+      REDIS_URL: redis://redis:6379/0
+      RABBITMQ_URL: amqp://admin:password123@rabbitmq:5672/
+    depends_on:
+      redis:
+        condition: service_healthy
+      rabbitmq:
+        condition: service_healthy
+      bff-server:
+        condition: service_healthy
+    healthcheck:
+      test:
+        [
+          "CMD",
+          "python",
+          "-c",
+          "import json, urllib.request; data = json.loads(urllib.request.urlopen('http://127.0.0.1:8001/health').read()); assert data['status'] == 'ok'",
+        ]
+      interval: 5s
+      timeout: 5s
+      retries: 10
+      start_period: 5s
+    restart: unless-stopped
+
+  alert-cdc-worker:
+    build:
+      context: ..
+      dockerfile: infra/Dockerfile.python
+      target: alert-cdc-worker
+    container_name: stockpulse-alert-cdc-worker
+    environment:
+      APP_ENV: development
+      POSTGRES_DSN: postgresql://admin:password123@postgres:5432/stockpulse
+      RABBITMQ_URL: amqp://admin:password123@rabbitmq:5672/
+    depends_on:
+      bff-server:
+        condition: service_healthy
+      postgres:
+        condition: service_healthy
+      rabbitmq:
+        condition: service_healthy
+    restart: unless-stopped
+
+  web-app:
+    build:
+      context: ..
+      dockerfile: infra/Dockerfile.web
+      args:
+        EXPO_PUBLIC_BFF_URL: http://localhost:8000
+        EXPO_PUBLIC_WS_URL: ws://localhost:8000
+    container_name: stockpulse-web
+    ports:
+      - "3000:80"
+    depends_on:
+      bff-server:
+        condition: service_healthy
+    healthcheck:
+      test: ["CMD-SHELL", "wget -qO- http://127.0.0.1/healthz >/dev/null || exit 1"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+    restart: unless-stopped
 
   prometheus:
     image: prom/prometheus:latest
@@ -50,8 +186,8 @@ services:
     volumes:
       - ./prometheus.yml:/etc/prometheus/prometheus.yml:ro
       - prometheus_data:/prometheus
-    extra_hosts:
-      - "host.docker.internal:host-gateway"
+    depends_on:
+      - bff-server
 
   grafana:
     image: grafana/grafana:latest

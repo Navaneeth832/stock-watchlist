@@ -1,0 +1,31 @@
+FROM python:3.11-slim AS base
+
+ENV PYTHONDONTWRITEBYTECODE=1 \
+    PYTHONUNBUFFERED=1 \
+    PYTHONPATH=/app:/app/apps/bff-server
+
+WORKDIR /app
+
+COPY apps/bff-server/requirements.txt /tmp/requirements.txt
+RUN pip install --no-cache-dir -r /tmp/requirements.txt \
+    && rm -f /tmp/requirements.txt
+
+COPY apps/bff-server /app/apps/bff-server
+COPY services /app/services
+
+RUN useradd --create-home --shell /bin/sh appuser
+USER appuser
+
+FROM base AS bff-server
+WORKDIR /app/apps/bff-server
+EXPOSE 8000
+CMD ["uvicorn", "main:app", "--host", "0.0.0.0", "--port", "8000"]
+
+FROM base AS market-simulator
+WORKDIR /app/services/market-simulator
+EXPOSE 8001
+CMD ["uvicorn", "main:app", "--host", "0.0.0.0", "--port", "8001"]
+
+FROM base AS alert-cdc-worker
+WORKDIR /app
+CMD ["python", "services/alert-cdc-worker/main.py"]
