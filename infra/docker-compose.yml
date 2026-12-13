@@ -75,6 +75,9 @@ services:
     container_name: stockpulse-bff
     ports:
       - "8000:8000"
+    env_file:
+      - path: ../.env
+        required: false
     environment:
       APP_ENV: development
       POSTGRES_DSN: postgresql://admin:password123@postgres:5432/stockpulse
@@ -82,6 +85,7 @@ services:
       MONGO_DB: stockpulse
       REDIS_URL: redis://redis:6379/0
       RABBITMQ_URL: amqp://admin:password123@rabbitmq:5672/
+      GROQ_API_KEY: ${GROQ_API_KEY:-}
       AUTO_SEED_ON_STARTUP: "true"
     depends_on:
       postgres:
@@ -114,10 +118,17 @@ services:
     container_name: stockpulse-market-simulator
     ports:
       - "8001:8001"
+    env_file:
+      - path: ../.env
+        required: false
     environment:
       APP_ENV: development
       REDIS_URL: redis://redis:6379/0
       RABBITMQ_URL: amqp://admin:password123@rabbitmq:5672/
+      GROQ_API_KEY: ${GROQ_API_KEY:-}
+      BFF_INTERNAL_URL: http://bff-server:8000
+      NEWS_SIM_ENABLED: ${NEWS_SIM_ENABLED:-true}
+      NEWS_SIM_INTERVAL_SECONDS: ${NEWS_SIM_INTERVAL_SECONDS:-45}
     depends_on:
       redis:
         condition: service_healthy
@@ -188,6 +199,7 @@ services:
       - prometheus_data:/prometheus
     depends_on:
       - bff-server
+      - market-simulator
 
   grafana:
     image: grafana/grafana:latest
@@ -197,10 +209,13 @@ services:
     environment:
       GF_SECURITY_ADMIN_USER: admin
       GF_SECURITY_ADMIN_PASSWORD: password123
+      GF_DASHBOARDS_DEFAULT_HOME_DASHBOARD_PATH: /var/lib/grafana/dashboards/stockpulse-observability.json
     depends_on:
       - prometheus
     volumes:
       - grafana_data:/var/lib/grafana
+      - ./grafana/provisioning:/etc/grafana/provisioning:ro
+      - ./grafana/dashboards:/var/lib/grafana/dashboards:ro
 
 volumes:
   postgres_data:

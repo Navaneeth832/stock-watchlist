@@ -3,6 +3,7 @@ from .mongo import (
     ensure_mongo_indexes,
     get_earnings_and_news,
     init_mongo_client,
+    insert_market_news,
 )
 from .postgres import (
     close_postgres_pool,
@@ -26,6 +27,7 @@ __all__ = [
     "get_portfolio_summary_data",
     "init_mongo_client",
     "init_postgres_pool",
+    "insert_market_news",
     "list_alert_rules",
     "seed_all",
 ]

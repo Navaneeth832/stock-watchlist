@@ -151,7 +151,11 @@ export default function App(): React.ReactElement {
                   />
                 </View>
                 <Text style={styles.toastText}>
-                  <Text style={styles.toastPrefix}>PRICE ALERT: </Text>
+                  <Text style={styles.toastPrefix}>
+                    {toastAlert.condition_type === "NEWS_DIP_RISK"
+                      ? "AI DIP ALERT: "
+                      : "PRICE ALERT: "}
+                  </Text>
                   {toastAlert.message ??
                     `${toastAlert.ticker ?? "Stock"} triggered ${toastAlert.condition_type ?? "alert"}`}
                 </Text>

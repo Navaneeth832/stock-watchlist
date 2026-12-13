@@ -1,0 +1,80 @@
+apiVersion: 1
+
+groups:
+  - orgId: 1
+    name: stockpulse-latency-alerts
+    folder: Stock Pulse
+    interval: 10s
+    rules:
+      - uid: stockpulse_high_latency_500ms
+        title: High Market-Feed Latency (> 500ms)
+        condition: C
+        data:
+          - refId: A
+            queryType: ""
+            relativeTimeRange:
+              from: 300
+              to: 0
+            datasourceUid: prometheus
+            model:
+              editorMode: code
+              expr: >-
+                (
+                  (
+                    sum(rate(http_request_duration_seconds_sum{job="bff-server",handler="/api/v1/watchlist"}[2m]))
+                    /
+                    clamp_min(sum(rate(http_request_duration_seconds_count{job="bff-server",handler="/api/v1/watchlist"}[2m])), 1e-9)
+                  ) * 1000
+                )
+                or
+                (
+                  (
+                    sum(rate(simulator_tick_publish_duration_seconds_sum{job="market-simulator"}[2m]))
+                    /
+                    clamp_min(sum(rate(simulator_tick_publish_duration_seconds_count{job="market-simulator"}[2m])), 1e-9)
+                  ) * 1000
+                )
+              instant: true
+              range: false
+              intervalMs: 1000
+              maxDataPoints: 43200
+              refId: A
+          - refId: B
+            queryType: ""
+            datasourceUid: __expr__
+            model:
+              type: reduce
+              expression: A
+              reducer: last
+              settings:
+                mode: dropNN
+              refId: B
+          - refId: C
+            queryType: ""
+            datasourceUid: __expr__
+            model:
+              type: threshold
+              expression: B
+              conditions:
+                - evaluator:
+                    type: gt
+                    params:
+                      - 500
+                  operator:
+                    type: and
+                  query:
+                    params:
+                      - C
+                  reducer:
+                    type: last
+                  type: query
+              refId: C
+        for: 1m
+        annotations:
+          summary: "Stock Pulse market-feed latency exceeded 500ms"
+          description: "Market-feed / watchlist average latency breached 500ms (current: {{ $values.B.Value | printf \"%.1f\" }}ms)."
+        labels:
+          severity: warning
+          service: stockpulse
+        noDataState: OK
+        execErrState: Alerting

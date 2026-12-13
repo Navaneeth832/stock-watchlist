@@ -1,9 +1,9 @@
 from datetime import date, datetime
-from typing import Literal
+from typing import Literal, Self
 
-from pydantic import BaseModel, Field, field_validator
+from pydantic import BaseModel, Field, field_validator, model_validator
 
-AlertConditionType = Literal["PRICE_ABOVE", "PRICE_BELOW", "VOLUME_SPIKE"]
+AlertConditionType = Literal["PRICE_ABOVE", "PRICE_BELOW", "VOLUME_SPIKE", "NEWS_DIP_RISK"]
 
 
 class HealthResponse(BaseModel):
@@ -46,6 +46,14 @@ class AlertRuleCreate(BaseModel):
         if not cleaned:
             raise ValueError("Ticker must not be blank")
         return cleaned
+
+    @model_validator(mode="after")
+    def validate_target_for_condition(self) -> Self:
+        if self.condition_type == "NEWS_DIP_RISK" and self.target_value > 1.0:
+            raise ValueError(
+                "NEWS_DIP_RISK target_value must be <= 1.0 (e.g. 0.70 for 70% dip risk)"
+            )
+        return self
 
 
 class AlertRuleResponse(BaseModel):
@@ -104,8 +112,47 @@ class MarketNewsItem(BaseModel):
     headline: str
     sentiment: Literal["positive", "neutral", "negative"]
     published_at: str
+    dip_risk_score: float | None = None
+    analysis_reason: str | None = None
+    analyzer_source: Literal["groq", "fallback"] | None = None
 
 
 class EarningsDetailResponse(BaseModel):
     snapshot: EarningsSnapshot
     news: list[MarketNewsItem]
+
+
+class NewsIngestRequest(BaseModel):
+    ticker: str = Field(..., min_length=1, max_length=16, examples=["AAPL"])
+    headline: str = Field(
+        ...,
+        min_length=5,
+        max_length=500,
+        examples=["Apple warns on supply chain delays and cuts Q4 shipment guidance"],
+    )
+
+    @field_validator("ticker")
+    @classmethod
+    def normalize_news_ticker(cls, value: str) -> str:
+        cleaned = value.strip().upper()
+        if not cleaned:
+            raise ValueError("Ticker must not be blank")
+        return cleaned
+
+    @field_validator("headline")
+    @classmethod
+    def normalize_headline(cls, value: str) -> str:
+        cleaned = value.strip()
+        if len(cleaned) < 5:
+            raise ValueError("Headline must be at least 5 characters")
+        return cleaned
+
+
+class NewsIngestResponse(BaseModel):
+    status: str
+    news: MarketNewsItem
+    dip_risk_score: float
+    predicted_direction: Literal["up", "flat", "down"]
+    reason: str
+    analyzer_source: Literal["groq", "fallback"]
+    published_to_bus: bool

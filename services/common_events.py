@@ -19,8 +19,10 @@ from aio_pika.exceptions import AMQPException
 EVENTS_EXCHANGE_NAME = "stockpulse.events"
 PRICE_UPDATED_ROUTING_KEY = "price.updated"
 ALERT_TRIGGERED_ROUTING_KEY = "alert.triggered"
+NEWS_PUBLISHED_ROUTING_KEY = "news.published"
 PRICE_UPDATED_QUEUE = "price.updated"
 ALERT_TRIGGERED_QUEUE = "alert.triggered"
+NEWS_PUBLISHED_QUEUE = "news.published"
 
 _DEFAULT_LOGGER = logging.getLogger("stockpulse.events")
 
@@ -70,8 +72,8 @@ async def connect_rabbitmq_with_retry(
 
 async def declare_events_topology(
     channel: AbstractChannel,
-) -> tuple[AbstractExchange, AbstractQueue, AbstractQueue]:
-    """Declare the shared topic exchange and durable queues for price and alert events."""
+) -> tuple[AbstractExchange, AbstractQueue, AbstractQueue, AbstractQueue]:
+    """Declare the shared topic exchange and durable queues for price, alert, and news events."""
     exchange = await channel.declare_exchange(
         EVENTS_EXCHANGE_NAME,
         ExchangeType.TOPIC,
@@ -83,7 +85,10 @@ async def declare_events_topology(
     alert_queue = await channel.declare_queue(ALERT_TRIGGERED_QUEUE, durable=True)
     await alert_queue.bind(exchange, routing_key=ALERT_TRIGGERED_ROUTING_KEY)
 
-    return exchange, price_queue, alert_queue
+    news_queue = await channel.declare_queue(NEWS_PUBLISHED_QUEUE, durable=True)
+    await news_queue.bind(exchange, routing_key=NEWS_PUBLISHED_ROUTING_KEY)
+
+    return exchange, price_queue, alert_queue, news_queue
 
 
 async def publish_event(
@@ -121,7 +126,7 @@ class EventPublisher:
             logger=self._logger,
         )
         self._channel = await self._connection.channel()
-        self._exchange, _, _ = await declare_events_topology(self._channel)
+        self._exchange, _, _, _ = await declare_events_topology(self._channel)
 
     async def publish(self, routing_key: str, payload: dict[str, Any]) -> None:
         if self._exchange is None:
@@ -151,11 +156,12 @@ async def consume_events(
     try:
         channel = await connection.channel()
         await channel.set_qos(prefetch_count=20)
-        _, price_queue, alert_queue = await declare_events_topology(channel)
+        _, price_queue, alert_queue, news_queue = await declare_events_topology(channel)
 
         queue_map = {
             PRICE_UPDATED_QUEUE: price_queue,
             ALERT_TRIGGERED_QUEUE: alert_queue,
+            NEWS_PUBLISHED_QUEUE: news_queue,
         }
         target_queue = queue_map.get(queue_name)
         if target_queue is None:

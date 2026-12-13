@@ -33,7 +33,26 @@ export interface WatchlistApiResponse {
   cache_latency_ms: number;
 }
 
-export type AlertConditionType = "PRICE_ABOVE" | "PRICE_BELOW" | "VOLUME_SPIKE";
+export type AlertConditionType =
+  | "PRICE_ABOVE"
+  | "PRICE_BELOW"
+  | "VOLUME_SPIKE"
+  | "NEWS_DIP_RISK";
+
+export interface NewsIngestResult {
+  status: string;
+  dip_risk_score: number;
+  predicted_direction: "up" | "flat" | "down";
+  reason: string;
+  analyzer_source: "groq" | "fallback";
+  published_to_bus: boolean;
+  news: {
+    ticker: string;
+    headline: string;
+    sentiment: "positive" | "neutral" | "negative";
+    published_at: string;
+  };
+}
 
 export interface AlertRule {
   id: number;
@@ -112,6 +131,9 @@ function formatConditionBadge(rule: AlertRule): string {
   if (rule.condition_type === "PRICE_BELOW") {
     return `Price ≤ ${formatPrice(rule.target_value)}`;
   }
+  if (rule.condition_type === "NEWS_DIP_RISK") {
+    return `Dip Risk ≥ ${(rule.target_value * 100).toFixed(0)}%`;
+  }
   return `Vol ≥ ${formatVolume(rule.target_value)}`;
 }
 
@@ -133,6 +155,14 @@ export function WatchlistMfe({
   const [thresholdInput, setThresholdInput] = useState<string>("235.00");
   const [submitting, setSubmitting] = useState<boolean>(false);
   const [modalError, setModalError] = useState<string | null>(null);
+
+  const [newsTicker, setNewsTicker] = useState<string>("AAPL");
+  const [newsHeadline, setNewsHeadline] = useState<string>(
+    "AAPL warns on supply chain delays and cuts Q4 shipment guidance",
+  );
+  const [newsSubmitting, setNewsSubmitting] = useState<boolean>(false);
+  const [newsError, setNewsError] = useState<string | null>(null);
+  const [newsResult, setNewsResult] = useState<NewsIngestResult | null>(null);
 
   const fetchWatchlistAndAlerts = useCallback(async () => {
     try {
@@ -204,7 +234,9 @@ export function WatchlistMfe({
   const handleSelectCondition = (nextType: AlertConditionType) => {
     setConditionType(nextType);
     const currentQuote = quotes.find((q) => q.ticker === selectedTicker);
-    if (nextType === "VOLUME_SPIKE") {
+    if (nextType === "NEWS_DIP_RISK") {
+      setThresholdInput("0.70");
+    } else if (nextType === "VOLUME_SPIKE") {
       const baseVol = currentQuote?.volume ?? 25_000_000;
       setThresholdInput(String(Math.round(baseVol * 1.5)));
     } else if (nextType === "PRICE_BELOW") {
@@ -220,6 +252,10 @@ export function WatchlistMfe({
     const parsed = Number.parseFloat(thresholdInput.trim());
     if (!Number.isFinite(parsed) || parsed <= 0) {
       setModalError("Enter a valid positive threshold value.");
+      return;
+    }
+    if (conditionType === "NEWS_DIP_RISK" && parsed > 1.0) {
+      setModalError("Dip risk threshold must be between 0.01 and 1.00 (e.g. 0.70).");
       return;
     }
 
@@ -246,6 +282,39 @@ export function WatchlistMfe({
       setModalError(message);
     } finally {
       setSubmitting(false);
+    }
+  };
+
+  const handleAnalyzeNews = async () => {
+    const cleanedHeadline = newsHeadline.trim();
+    if (cleanedHeadline.length < 5) {
+      setNewsError("Enter a headline of at least 5 characters.");
+      return;
+    }
+
+    setNewsSubmitting(true);
+    setNewsError(null);
+    try {
+      const response = await fetch(`${bffUrl}/api/v1/news`, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          ticker: newsTicker,
+          headline: cleanedHeadline,
+        }),
+      });
+      if (!response.ok) {
+        const detail = await response.text();
+        throw new Error(detail || `News analysis failed (${response.status})`);
+      }
+      const data = (await response.json()) as NewsIngestResult;
+      setNewsResult(data);
+      await fetchWatchlistAndAlerts();
+    } catch (err) {
+      const message = err instanceof Error ? err.message : "Failed to analyze breaking news";
+      setNewsError(message);
+    } finally {
+      setNewsSubmitting(false);
     }
   };
 
@@ -432,7 +501,9 @@ export function WatchlistMfe({
                         styles.deltaBadge,
                         rule.condition_type === "VOLUME_SPIKE"
                           ? styles.warningBadge
-                          : styles.gainBadge,
+                          : rule.condition_type === "NEWS_DIP_RISK"
+                            ? styles.lossBadge
+                            : styles.gainBadge,
                       ]}
                     >
                       <Text
@@ -440,7 +511,9 @@ export function WatchlistMfe({
                           styles.deltaBadgeText,
                           rule.condition_type === "VOLUME_SPIKE"
                             ? styles.warningBadgeText
-                            : styles.gainBadgeText,
+                            : rule.condition_type === "NEWS_DIP_RISK"
+                              ? styles.lossBadgeText
+                              : styles.gainBadgeText,
                         ]}
                       >
                         {formatConditionBadge(rule)}
@@ -475,7 +548,109 @@ export function WatchlistMfe({
         )}
       </View>
 
-      {/* Set Price/Volume Alert Modal */}
+      {/* Breaking News AI Predictor */}
+      <View style={styles.section}>
+        <View style={styles.sectionHeader}>
+          <Text style={styles.sectionTitle}>Breaking News AI Predictor</Text>
+          <View style={styles.cacheChip}>
+            <Text style={styles.cacheChipText}>Groq gpt-oss-120b</Text>
+          </View>
+        </View>
+
+        <View style={styles.newsPredictorCard}>
+          <ScrollView
+            horizontal
+            showsHorizontalScrollIndicator={false}
+            contentContainerStyle={styles.tickerChipsRow}
+          >
+            {quotes.map((q) => {
+              const active = q.ticker === newsTicker;
+              return (
+                <TouchableOpacity
+                  key={`news-${q.ticker}`}
+                  style={[styles.tickerChip, active && styles.tickerChipActive]}
+                  onPress={() => {
+                    setNewsTicker(q.ticker);
+                    setNewsHeadline(
+                      `${q.ticker} faces regulatory probe and warns on near-term margin pressure`,
+                    );
+                  }}
+                >
+                  <Text
+                    style={[
+                      styles.tickerChipText,
+                      active && styles.tickerChipTextActive,
+                    ]}
+                  >
+                    {q.ticker}
+                  </Text>
+                </TouchableOpacity>
+              );
+            })}
+          </ScrollView>
+
+          <TextInput
+            style={styles.newsInput}
+            value={newsHeadline}
+            onChangeText={setNewsHeadline}
+            placeholder="Enter breaking news headline..."
+            placeholderTextColor={COLORS.onSurfaceVariant}
+            multiline
+          />
+
+          {newsError ? (
+            <Text style={styles.modalErrorText}>{newsError}</Text>
+          ) : null}
+
+          <View style={styles.newsActionRow}>
+            <Text style={styles.mutedText}>
+              Predicts dip risk before price drops
+            </Text>
+            <TouchableOpacity
+              style={styles.setAlertButton}
+              onPress={() => void handleAnalyzeNews()}
+              disabled={newsSubmitting}
+              activeOpacity={0.85}
+            >
+              <Text style={styles.setAlertButtonText}>
+                {newsSubmitting ? "Analyzing..." : "Analyze & Publish"}
+              </Text>
+            </TouchableOpacity>
+          </View>
+
+          {newsResult ? (
+            <View style={styles.newsResultBox}>
+              <View style={styles.newsResultHeader}>
+                <Text style={styles.tickerText}>
+                  {newsResult.news.ticker} · {(newsResult.dip_risk_score * 100).toFixed(0)}% Dip Risk
+                </Text>
+                <View
+                  style={[
+                    styles.deltaBadge,
+                    newsResult.dip_risk_score >= 0.6
+                      ? styles.lossBadge
+                      : styles.gainBadge,
+                  ]}
+                >
+                  <Text
+                    style={[
+                      styles.deltaBadgeText,
+                      newsResult.dip_risk_score >= 0.6
+                        ? styles.lossBadgeText
+                        : styles.gainBadgeText,
+                    ]}
+                  >
+                    {newsResult.analyzer_source === "groq" ? "GROQ AI" : "FALLBACK"}
+                  </Text>
+                </View>
+              </View>
+              <Text style={styles.mutedText}>{newsResult.reason}</Text>
+            </View>
+          ) : null}
+        </View>
+      </View>
+
+      {/* Set Price/Volume/News Alert Modal */}
       <Modal
         visible={modalVisible}
         transparent
@@ -514,7 +689,10 @@ export function WatchlistMfe({
                     style={[styles.tickerChip, active && styles.tickerChipActive]}
                     onPress={() => {
                       setSelectedTicker(q.ticker);
-                      if (conditionType !== "VOLUME_SPIKE") {
+                      if (
+                        conditionType !== "VOLUME_SPIKE" &&
+                        conditionType !== "NEWS_DIP_RISK"
+                      ) {
                         setThresholdInput(
                           (
                             q.price *
@@ -543,7 +721,8 @@ export function WatchlistMfe({
                 [
                   { key: "PRICE_ABOVE", label: "Price Above" },
                   { key: "PRICE_BELOW", label: "Price Below" },
-                  { key: "VOLUME_SPIKE", label: "Volume Spike" },
+                  { key: "VOLUME_SPIKE", label: "Vol Spike" },
+                  { key: "NEWS_DIP_RISK", label: "News Dip" },
                 ] as const
               ).map((tab) => {
                 const active = conditionType === tab.key;
@@ -569,11 +748,13 @@ export function WatchlistMfe({
             {/* Threshold Input */}
             <View style={styles.inputGroup}>
               <Text style={styles.inputLabel}>
-                {conditionType === "VOLUME_SPIKE"
-                  ? "Volume Threshold (Shares)"
-                  : conditionType === "PRICE_BELOW"
-                    ? "Target Price (Drops Below $)"
-                    : "Target Price (Crosses Above $)"}
+                {conditionType === "NEWS_DIP_RISK"
+                  ? "Dip Risk Score Threshold (0.10 – 1.00)"
+                  : conditionType === "VOLUME_SPIKE"
+                    ? "Volume Threshold (Shares)"
+                    : conditionType === "PRICE_BELOW"
+                      ? "Target Price (Drops Below $)"
+                      : "Target Price (Crosses Above $)"}
               </Text>
               <TextInput
                 style={styles.input}
@@ -1007,5 +1188,44 @@ const styles = StyleSheet.create({
     color: COLORS.onPrimaryContainer,
     fontSize: 14,
     fontWeight: "700",
+  },
+  newsPredictorCard: {
+    padding: 14,
+    borderRadius: 12,
+    backgroundColor: COLORS.surfaceCard,
+    borderWidth: 1,
+    borderColor: COLORS.outlineVariant,
+    gap: 12,
+  },
+  newsInput: {
+    minHeight: 62,
+    paddingHorizontal: 12,
+    paddingVertical: 10,
+    borderRadius: 10,
+    backgroundColor: COLORS.surfaceLowest,
+    borderWidth: 1,
+    borderColor: COLORS.outlineVariant,
+    color: COLORS.onSurface,
+    fontSize: 13,
+  },
+  newsActionRow: {
+    flexDirection: "row",
+    alignItems: "center",
+    justifyContent: "space-between",
+    gap: 8,
+  },
+  newsResultBox: {
+    padding: 10,
+    borderRadius: 8,
+    backgroundColor: COLORS.surfaceLowest,
+    borderWidth: 1,
+    borderColor: COLORS.outlineVariant,
+    gap: 4,
+  },
+  newsResultHeader: {
+    flexDirection: "row",
+    alignItems: "center",
+    justifyContent: "space-between",
+    gap: 8,
   },
 });

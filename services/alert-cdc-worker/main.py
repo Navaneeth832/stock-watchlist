@@ -22,6 +22,7 @@ from logging_config import configure_logging
 
 from services.common_events import (
     ALERT_TRIGGERED_ROUTING_KEY,
+    NEWS_PUBLISHED_QUEUE,
     PRICE_UPDATED_QUEUE,
     EventPublisher,
     consume_events,
@@ -36,6 +37,7 @@ def _format_alert_message(
     condition_type: str,
     target_value: float,
     actual_value: float,
+    reason: str | None = None,
 ) -> str:
     if condition_type == "PRICE_ABOVE":
         return f"{ticker} crossed above ${target_value:.2f} (current: ${actual_value:.2f})"
@@ -46,6 +48,12 @@ def _format_alert_message(
             f"{ticker} volume spiked to {int(actual_value):,} "
             f"(threshold: {int(target_value):,})"
         )
+    if condition_type == "NEWS_DIP_RISK":
+        base = (
+            f"{ticker} predicted dip risk {actual_value:.0%} "
+            f"(threshold: {target_value:.0%})"
+        )
+        return f"{base} — {reason}" if reason else base
     return f"{ticker} triggered {condition_type} (actual={actual_value}, target={target_value})"
 
 
@@ -154,6 +162,51 @@ class AlertRuleEngine:
 
         return triggered_events
 
+    def evaluate_news(self, news_event: dict[str, Any]) -> list[dict[str, Any]]:
+        """Evaluate active NEWS_DIP_RISK rules against a scored breaking news event."""
+        ticker = str(news_event.get("ticker", "")).strip().upper()
+        if not ticker:
+            return []
+
+        raw_score = news_event.get("dip_risk_score")
+        if raw_score is None:
+            return []
+
+        dip_risk_score = float(raw_score)
+        headline = str(news_event.get("headline", "")).strip()
+        reason = str(news_event.get("reason", "")).strip() or headline
+        triggered_at = datetime.now(UTC).isoformat()
+        triggered_events: list[dict[str, Any]] = []
+
+        for rule in list(self.rules_by_id.values()):
+            if rule["ticker"] != ticker or rule["condition_type"] != "NEWS_DIP_RISK":
+                continue
+
+            target_value = float(rule["target_value"])
+            if dip_risk_score >= target_value:
+                triggered_events.append(
+                    {
+                        "alert_id": rule["id"],
+                        "ticker": ticker,
+                        "condition_type": "NEWS_DIP_RISK",
+                        "target_value": target_value,
+                        "actual_value": dip_risk_score,
+                        "headline": headline,
+                        "sentiment": news_event.get("sentiment"),
+                        "analyzer_source": news_event.get("analyzer_source"),
+                        "message": _format_alert_message(
+                            ticker,
+                            "NEWS_DIP_RISK",
+                            target_value,
+                            dip_risk_score,
+                            reason=reason,
+                        ),
+                        "triggered_at": triggered_at,
+                    }
+                )
+
+        return triggered_events
+
 
 async def load_active_rules(pool: asyncpg.Pool) -> list[dict[str, Any]]:
     """Fetch all currently active alert rules from PostgreSQL."""
@@ -212,9 +265,8 @@ class AlertCdcWorker:
         """Callback invoked by asyncpg when PostgreSQL emits NOTIFY alert_rules_changed."""
         self.engine.apply_cdc_payload(payload)
 
-    async def handle_price_tick(self, tick: dict[str, Any]) -> None:
-        """Evaluate an incoming price.updated event and emit any triggered alerts."""
-        candidates = self.engine.evaluate_tick(tick)
+    async def _emit_triggered_alerts(self, candidates: list[dict[str, Any]]) -> None:
+        """Atomically mark triggered rules in Postgres and publish alert.triggered events."""
         for event in candidates:
             triggered_dt = datetime.fromisoformat(event["triggered_at"])
             updated = await mark_rule_triggered(self.pg_pool, event["alert_id"], triggered_dt)
@@ -232,6 +284,14 @@ class AlertCdcWorker:
                 )
             except (AMQPException, ConnectionError, OSError, TimeoutError) as exc:
                 logger.warning("Failed to publish alert.triggered event: %s", exc)
+
+    async def handle_price_tick(self, tick: dict[str, Any]) -> None:
+        """Evaluate an incoming price.updated event and emit any triggered alerts."""
+        await self._emit_triggered_alerts(self.engine.evaluate_tick(tick))
+
+    async def handle_news_event(self, news_event: dict[str, Any]) -> None:
+        """Evaluate an incoming news.published event and emit predictive dip alerts."""
+        await self._emit_triggered_alerts(self.engine.evaluate_news(news_event))
 
 
 async def run_worker(stop_event: asyncio.Event | None = None) -> None:
@@ -258,12 +318,21 @@ async def run_worker(stop_event: asyncio.Event | None = None) -> None:
         logger.info("Listening on PostgreSQL CDC channel '%s'", CDC_CHANNEL)
 
         await publisher.connect()
-        await consume_events(
-            rabbitmq_url=settings.rabbitmq_url,
-            queue_name=PRICE_UPDATED_QUEUE,
-            on_message=worker.handle_price_tick,
-            logger=logger,
-            stop_event=shutdown_event,
+        await asyncio.gather(
+            consume_events(
+                rabbitmq_url=settings.rabbitmq_url,
+                queue_name=PRICE_UPDATED_QUEUE,
+                on_message=worker.handle_price_tick,
+                logger=logger,
+                stop_event=shutdown_event,
+            ),
+            consume_events(
+                rabbitmq_url=settings.rabbitmq_url,
+                queue_name=NEWS_PUBLISHED_QUEUE,
+                on_message=worker.handle_news_event,
+                logger=logger,
+                stop_event=shutdown_event,
+            ),
         )
     finally:
         if listener_conn is not None and not listener_conn.is_closed():

@@ -59,6 +59,7 @@ SEED_ALERTS: list[tuple[str, str, float]] = [
     ("AAPL", "PRICE_ABOVE", 232.00),
     ("NVDA", "PRICE_BELOW", 132.00),
     ("RELIANCE", "VOLUME_SPIKE", 25_000_000.0),
+    ("AAPL", "NEWS_DIP_RISK", 0.70),
 ]
 
 SEED_EARNINGS: list[dict[str, Any]] = [

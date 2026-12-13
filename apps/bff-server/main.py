@@ -26,6 +26,7 @@ from pymongo.errors import PyMongoError
 from routers import (
     alerts_router,
     earnings_router,
+    news_router,
     portfolio_router,
     watchlist_router,
     ws_alerts_router,
@@ -37,7 +38,7 @@ REPO_ROOT = Path(__file__).resolve().parents[2]
 if str(REPO_ROOT) not in sys.path:
     sys.path.insert(0, str(REPO_ROOT))
 
-from services.common_events import ALERT_TRIGGERED_QUEUE, consume_events
+from services.common_events import ALERT_TRIGGERED_QUEUE, EventPublisher, consume_events
 
 logger = configure_logging()
 
@@ -76,6 +77,7 @@ async def lifespan(app: FastAPI) -> AsyncIterator[None]:
     app.state.alert_manager = AlertWebSocketManager()
     app.state.rabbitmq_stop_event = asyncio.Event()
     app.state.rabbitmq_consumer_task = None
+    app.state.event_publisher = None
 
     if settings.postgres_dsn:
         try:
@@ -115,6 +117,14 @@ async def lifespan(app: FastAPI) -> AsyncIterator[None]:
             logger.warning("Database seeding skipped/failed: %s", exc)
 
     if settings.rabbitmq_url:
+        publisher = EventPublisher(settings.rabbitmq_url, logger=logger)
+        try:
+            await publisher.connect(max_attempts=5)
+            app.state.event_publisher = publisher
+        except (ConnectionError, AMQPException, OSError, TimeoutError) as exc:
+            logger.warning("BFF RabbitMQ publisher init skipped/failed: %s", exc)
+            app.state.event_publisher = publisher
+
         app.state.rabbitmq_consumer_task = asyncio.create_task(
             _consume_alerts_loop(
                 settings.rabbitmq_url,
@@ -132,6 +142,8 @@ async def lifespan(app: FastAPI) -> AsyncIterator[None]:
             task.cancel()
             with suppress(asyncio.CancelledError):
                 await task
+        if app.state.event_publisher is not None:
+            await app.state.event_publisher.close()
         await close_postgres_pool(app.state.pg_pool)
         close_mongo_client(app.state.mongo_client)
         await close_redis_client(app.state.redis_client)
@@ -155,6 +167,7 @@ app.add_middleware(
 
 app.include_router(watchlist_router)
 app.include_router(alerts_router)
+app.include_router(news_router)
 app.include_router(portfolio_router)
 app.include_router(earnings_router)
 app.include_router(ws_alerts_router)

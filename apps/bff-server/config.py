@@ -21,6 +21,10 @@ class Settings(BaseSettings):
     mongo_db: str = "stockpulse"
     redis_url: str = "redis://localhost:6379/0"
     rabbitmq_url: str = ""
+    groq_api_key: str = ""
+    bff_internal_url: str = "http://localhost:8000"
+    news_sim_enabled: bool = True
+    news_sim_interval_seconds: float = 45.0
     auto_seed_on_startup: bool = True
 
 

@@ -14,6 +14,7 @@
 | BFF API & WebSocket Server | FastAPI, Uvicorn, Pydantic v2 (`:8000`) | `apps/bff-server` |
 | Market Tick Generator | FastAPI + background asyncio loop (`:8001`) | `services/market-simulator` |
 | Alert Rule Engine (CDC Worker) | Async Python worker (Postgres `LISTEN/NOTIFY` + RabbitMQ) | `services/alert-cdc-worker` |
+| News Dip-Risk Analyzer | Groq API (`openai/gpt-oss-120b` via `httpx`) + deterministic fallback | `services/news_analyzer.py` |
 | Shared Messaging | `aio-pika` topic exchange + durable queues | `services/common_events.py` |
 | Relational Store & CDC | PostgreSQL 16 (`holdings`, `dividends`, `alert_rules`) | `infra/docker-compose.yml` |
 | Document Store | MongoDB 7 (`earnings_snapshots`, `market_news`) | `infra/docker-compose.yml` |
@@ -48,6 +49,7 @@
 │   │   ├── routers/
 │   │   │   ├── watchlist.py        # GET /api/v1/watchlist
 │   │   │   ├── alerts.py           # GET/POST /api/v1/alerts
+│   │   │   ├── news.py             # POST /api/v1/news (Groq AI dip scoring + Mongo + RabbitMQ)
 │   │   │   ├── portfolio.py        # GET /api/v1/portfolio/summary
 │   │   │   ├── earnings.py         # GET /api/v1/earnings/{ticker}
 │   │   │   └── ws_alerts.py        # WS /ws/alerts
@@ -65,15 +67,17 @@
 │   └── mfe-earnings/src/EarningsMfe.tsx    # Quarterly earnings snapshot deltas + sentiment news
 ├── services/
 │   ├── common_events.py            # RabbitMQ topology, retry connect, EventPublisher, consume_events
-│   ├── market-simulator/main.py    # Tick loop (2.5s) -> Redis + RabbitMQ; /simulate/spike & /drop API
-│   ├── alert-cdc-worker/main.py    # Postgres LISTEN/NOTIFY + RabbitMQ price.updated -> alert.triggered
+│   ├── news_analyzer.py            # Groq openai/gpt-oss-120b news dip-risk scorer + deterministic fallback
+│   ├── market-simulator/main.py    # Tick loop (2.5s) + news sim loop (45s) -> BFF / Redis / RMQ; /simulate/* API
+│   ├── alert-cdc-worker/main.py    # Postgres LISTEN/NOTIFY + RabbitMQ price.updated & news.published -> alert.triggered
 │   └── tests/test_streaming_and_cdc.py  # Unit tests for simulator, CDC rule engine, and event codec
 └── infra/
     ├── docker-compose.yml          # Full 10-container stack definition
     ├── Dockerfile.python           # Multi-target Python 3.11 image (bff-server, market-simulator, alert-cdc-worker)
     ├── Dockerfile.web              # Node 20 Expo web build -> nginx:1.27-alpine runtime
     ├── nginx.conf                  # SPA fallback, immutable /_expo/ cache, /healthz endpoint
-    └── prometheus.yml              # Scrapes prometheus:9090 and bff-server:8000/metrics
+    ├── prometheus.yml              # Scrapes prometheus:9090, bff-server:8000/metrics, market-simulator:8001/metrics
+    └── grafana/                    # Provisioned Prometheus datasource, 4-panel dashboard & >500ms alert rule
 ```
 
 ---
@@ -100,8 +104,10 @@ flowchart LR
     BFF -- "holdings, dividends, alert_rules" --> PG
     BFF -- "earnings_snapshots, market_news" --> Mongo
     Sim -- "write quote:* & top_movers" --> Redis
+    Sim -- "POST /api/v1/news (every 45s)" --> BFF
+    BFF -- "publish news.published" --> RMQ
     Sim -- "publish price.updated" --> RMQ
-    RMQ -- "consume price.updated" --> CDC
+    RMQ -- "consume price.updated & news.published" --> CDC
     PG -- "LISTEN/NOTIFY alert_rules_changed" --> CDC
     CDC -- "mark_rule_triggered (UPDATE)" --> PG
     CDC -- "publish alert.triggered" --> RMQ
@@ -125,10 +131,11 @@ flowchart LR
 1. **Rule creation:** Client submits `POST /api/v1/alerts` (`ticker`, `condition_type`, `target_value`). `apps/bff-server/db/postgres.py` inserts into `alert_rules`.
 2. **CDC notification:** PostgreSQL trigger `alert_rules_cdc_trigger` (`AFTER INSERT OR UPDATE`) executes `notify_alert_rule_change()`, running `PERFORM pg_notify('alert_rules_changed', row_to_json(NEW)::text)`.
 3. **In-memory rule sync:** `services/alert-cdc-worker/main.py` holds an `asyncpg` listener connection on channel `alert_rules_changed`. On startup it calls `load_active_rules(pg_pool)`, then keeps `AlertRuleEngine.rules_by_id` synchronized in real time via `apply_cdc_payload`.
-4. **Tick evaluation:** `alert-cdc-worker` consumes queue `price.updated`. For each tick, `AlertRuleEngine.evaluate_tick` checks matching active rules:
+4. **Tick & news evaluation:** `alert-cdc-worker` consumes both `price.updated` and `news.published` concurrently:
    - `PRICE_ABOVE`: `price >= target_value`
    - `PRICE_BELOW`: `price <= target_value`
    - `VOLUME_SPIKE`: `volume >= target_value`
+   - `NEWS_DIP_RISK`: `dip_risk_score >= target_value` (`0.0`–`1.0` predictive risk scored by Groq `openai/gpt-oss-120b` or deterministic fallback in `services/news_analyzer.py` when breaking news arrives via the background news simulator in `market-simulator` every `NEWS_SIM_INTERVAL_SECONDS` (45s), `POST /api/v1/news`, or `POST /simulate/news`; high-risk bearish news also registers temporary downward tick drift in `MarketSimulator`)
 5. **One-shot triggering & push:** When a rule matches, `mark_rule_triggered` atomically sets `is_active = FALSE, triggered_at = $2` in PostgreSQL (`WHERE id = $1 AND is_active = TRUE`) and removes it from `rules_by_id`. Only if the DB update succeeded does the worker publish an `alert.triggered` event to RabbitMQ.
 6. **WebSocket broadcast:** `apps/bff-server/main.py` runs `_consume_alerts_loop` consuming queue `alert.triggered` and calling `AlertWebSocketManager.broadcast_alert`, which pushes `{"type": "alert.triggered", ...}` to all connected `/ws/alerts` clients and records `bff_alerts_triggered_total`, `bff_alert_ws_deliveries_total`, and `bff_alert_delivery_latency_seconds`.
 7. **Frontend UI update:** `apps/shell-app/App.tsx` displays an in-app toast banner and increments `alertRefreshKey` so `WatchlistMfe` reloads the alerts list.
@@ -155,7 +162,8 @@ flowchart LR
 | `/metrics` | `GET` | Prometheus | FastAPI HTTP instrumentation + custom Redis & WebSocket alert metrics |
 | `/api/v1/watchlist` | `GET` | Redis | Watchlist quotes, top movers, `X-Cache` (`HIT`/`MISS`), `X-Cache-Latency-Ms` |
 | `/api/v1/alerts` | `GET` | PostgreSQL | List all alert rules ordered by `id DESC` |
-| `/api/v1/alerts` | `POST` | PostgreSQL | Create active alert rule (`PRICE_ABOVE`, `PRICE_BELOW`, `VOLUME_SPIKE`) |
+| `/api/v1/alerts` | `POST` | PostgreSQL | Create active alert rule (`PRICE_ABOVE`, `PRICE_BELOW`, `VOLUME_SPIKE`, `NEWS_DIP_RISK`) |
+| `/api/v1/news` | `POST` | MongoDB + Redis + RMQ | Score breaking news with Groq `openai/gpt-oss-120b` (fallback if key unset), store in MongoDB, publish `news.published` |
 | `/api/v1/portfolio/summary` | `GET` | PostgreSQL | Sector allocation weights, 40% concentration flag, and dividend payouts |
 | `/api/v1/earnings/{ticker}` | `GET` | MongoDB | Quarterly earnings snapshot + up to 10 recent news items |
 | `/ws/alerts` | `WS` | RabbitMQ → WS | Sends `connection_ack` on connect, then pushes `alert.triggered` JSON frames |
@@ -164,15 +172,18 @@ flowchart LR
 
 | Endpoint | Method | Description |
 |---|---|---|
-| `/health` | `GET` | Returns simulator status, `tick_interval_seconds`, `redis_connected`, `rabbitmq_connected` |
+| `/health` | `GET` | Returns simulator status, `tick_interval_seconds`, `news_sim_enabled`, `news_sim_interval_seconds`, `redis_connected`, `rabbitmq_connected` |
+| `/metrics` | `GET` | Prometheus metrics (`simulator_tick_publish_duration_seconds`, `simulator_ticks_published_total`, HTTP instrumentation) |
 | `/quotes` | `GET` | Inspect current in-memory simulated quotes |
 | `/simulate/spike` | `POST` | Force upward price move and optional `volume_multiplier`, sync Redis + publish `price.updated` |
 | `/simulate/drop` | `POST` | Force downward price move and optional `volume_multiplier`, sync Redis + publish `price.updated` |
+| `/simulate/news` | `POST` | Score simulated breaking headline via Groq/fallback and publish `news.published` |
 
 ### RabbitMQ Topology (`services/common_events.py`)
 - **Exchange:** `stockpulse.events` (`ExchangeType.TOPIC`, `durable=True`)
 - **Queues & routing keys:**
   - `price.updated` (routing key `price.updated`, durable) — published by `market-simulator`, consumed by `alert-cdc-worker`
+  - `news.published` (routing key `news.published`, durable) — published by `bff-server` / `market-simulator`, consumed by `alert-cdc-worker`
   - `alert.triggered` (routing key `alert.triggered`, durable) — published by `alert-cdc-worker`, consumed by `bff-server`
 
 ---
@@ -183,8 +194,12 @@ flowchart LR
 - `apps/shell-app/metro.config.js` sets `watchFolders` to the monorepo root so Metro resolves `@stock-pulse/mfe-watchlist`, `@stock-pulse/mfe-portfolio`, and `@stock-pulse/mfe-earnings` directly from `packages/*/src/index.tsx`.
 - `apps/shell-app/App.tsx`:
   - Reads `EXPO_PUBLIC_BFF_URL` (default `http://localhost:8000`) and `EXPO_PUBLIC_WS_URL` (default `ws://localhost:8000`).
-  - Manages 3 tabs (`watchlist`, `portfolio`, `earnings`), maintains the `/ws/alerts` WebSocket connection (auto-reconnects every `3000ms`), renders the live status pill + Redis cache badge, and shows alert toast banners.
+  - Manages 3 tabs (`watchlist`, `portfolio`, `earnings`), maintains the `/ws/alerts` WebSocket connection (auto-reconnects every `3000ms`), renders the live status pill + Redis cache badge, and shows alert toast banners (`AI DIP ALERT:` for `NEWS_DIP_RISK`, `PRICE ALERT:` otherwise).
   - Passes `bffUrl` to each MFE (`WatchlistMfe`, `PortfolioMfe`, `EarningsMfe`).
+- `packages/mfe-watchlist/src/WatchlistMfe.tsx`:
+  - Supports creating `PRICE_ABOVE`, `PRICE_BELOW`, `VOLUME_SPIKE`, and `NEWS_DIP_RISK` (`0.01–1.00`) rules, plus an inline **Breaking News AI Predictor** panel (`POST /api/v1/news`).
+- `packages/mfe-earnings/src/EarningsMfe.tsx`:
+  - Renders `dip_risk_score`, analyzer badge (`Groq gpt-oss-120b` vs `Risk Model`), and `analysis_reason` on analyzed `market_news` cards.
 
 ---
 
@@ -195,9 +210,16 @@ flowchart LR
 `docker-compose.yml` includes `infra/docker-compose.yml`, starting all 10 containers with healthchecks and startup ordering:
 
 ```bash
+# Optional root .env for Groq AI news scoring and news simulation tuning:
+# GROQ_API_KEY=gsk_...
+# NEWS_SIM_ENABLED=true
+# NEWS_SIM_INTERVAL_SECONDS=45
+
 docker compose up -d --build
 # or: npm run up
 ```
+
+`bff-server` and `market-simulator` load the root `.env` via `env_file` (`required: false`) and environment interpolation in `infra/docker-compose.yml`. Recreate containers with `docker compose up -d` whenever `.env` changes.
 
 To stop or inspect logs:
 ```bash
@@ -209,7 +231,7 @@ docker compose logs -f       # or: npm run logs
 1. `postgres`, `mongodb`, `redis`, `rabbitmq` start and pass container healthchecks.
 2. `bff-server` starts, creates PostgreSQL tables & CDC trigger (`ensure_postgres_schema`), creates MongoDB indexes (`ensure_mongo_indexes`), seeds initial data if empty (`AUTO_SEED_ON_STARTUP=true`), and passes `/health` (`status == "ok"`).
 3. `alert-cdc-worker`, `market-simulator`, and `web-app` start after `bff-server` is healthy (ensuring `alert_rules` exists before `alert-cdc-worker` queries it).
-4. `prometheus` scrapes `bff-server:8000/metrics` every 15s; `grafana` connects to Prometheus.
+4. `prometheus` scrapes `bff-server:8000/metrics` and `market-simulator:8001/metrics` every 15s; `grafana` auto-provisions the Prometheus datasource, the 4-panel **Stock Pulse — Observability** dashboard (`Market-Feed Latency`, `Alert Delivery Time`, `Redis Cache Hit Rate`, `API Requests & Errors`), and the `High Market-Feed Latency (> 500ms)` alert rule.
 
 **Exposed Ports:**
 - Web App (Nginx static Expo build): `http://localhost:3000`
@@ -244,14 +266,15 @@ Run on the host:
 Matches `.github/workflows/ci-security.yml`:
 
 ```bash
-# JS / TS lint
+# JS / TS lint & typecheck
 npm run lint
+npx tsc --noEmit -p apps/shell-app/tsconfig.json
 
 # Python lint & security scan
 .venv/bin/ruff check apps/bff-server services/
 .venv/bin/bandit -r apps/bff-server
 
-# Python unit tests (14 tests across BFF API, WebSockets, simulator, and CDC engine)
+# Python unit tests (21 tests across BFF API, WebSockets, simulator, news analyzer, and CDC engine)
 .venv/bin/pytest apps/bff-server/tests services/tests
 ```
 
@@ -265,3 +288,4 @@ npm run lint
 4. **Expo web env vars are baked at build time:** `EXPO_PUBLIC_BFF_URL` and `EXPO_PUBLIC_WS_URL` are inlined during `expo export --platform web` in `infra/Dockerfile.web`. Because the browser runs on the host, they must resolve from the user's browser (default `http://localhost:8000` / `ws://localhost:8000`), not internal Docker hostnames like `bff-server:8000`.
 5. **Alert rules are one-shot:** Once an alert triggers in `alert-cdc-worker`, `mark_rule_triggered` sets `is_active = FALSE`. Re-testing requires creating a new rule via `POST /api/v1/alerts` (or the Watchlist UI modal).
 6. **Database seeding is additive/idempotent on empty tables:** `seed_all` in `apps/bff-server/db/seed.py` checks row/document counts before inserting, so restarting containers preserves existing data unless Docker volumes are wiped (`docker compose down -v`).
+7. **Groq API key & fallback scoring:** If `GROQ_API_KEY` is empty or Groq fails, `services/news_analyzer.py` transparently falls back to `fallback_score_headline` (`analyzer_source="fallback"`). After updating root `.env`, run `docker compose up -d` (not `docker compose restart`) so containers pick up the new environment variables.

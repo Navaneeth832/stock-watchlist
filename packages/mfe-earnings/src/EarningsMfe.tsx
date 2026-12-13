@@ -29,6 +29,9 @@ export interface MarketNewsItem {
   headline: string;
   sentiment: "positive" | "neutral" | "negative";
   published_at: string;
+  dip_risk_score?: number | null;
+  analysis_reason?: string | null;
+  analyzer_source?: "groq" | "fallback" | null;
 }
 
 export interface EarningsDetailResponse {
@@ -340,6 +343,13 @@ export function EarningsMfe({ bffUrl }: EarningsMfeProps): React.ReactElement {
                       </View>
                     </View>
                     <Text style={styles.newsHeadline}>{item.headline}</Text>
+                    {item.dip_risk_score !== undefined && item.dip_risk_score !== null ? (
+                      <Text style={styles.monoMuted}>
+                        Dip Risk {(item.dip_risk_score * 100).toFixed(0)}% ·{" "}
+                        {item.analyzer_source === "groq" ? "Groq gpt-oss-120b" : "Risk Model"}
+                        {item.analysis_reason ? ` — ${item.analysis_reason}` : ""}
+                      </Text>
+                    ) : null}
                   </View>
                 );
               })}

@@ -39,3 +39,8 @@ async def get_earnings_and_news(
     )
     news = await news_cursor.to_list(length=10)
     return snapshot, news
+
+
+async def insert_market_news(db: AsyncIOMotorDatabase, item: dict[str, Any]) -> None:
+    """Persist a market news document into MongoDB without mutating the caller's dict."""
+    await db["market_news"].insert_one(dict(item))

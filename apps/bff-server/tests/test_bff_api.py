@@ -148,6 +148,27 @@ class TestBffEndpoints(unittest.TestCase):
             )
             self.assertEqual(bad_resp.status_code, 422)
 
+            news_rule_resp = self.client.post(
+                "/api/v1/alerts",
+                json={
+                    "ticker": "AAPL",
+                    "condition_type": "NEWS_DIP_RISK",
+                    "target_value": 0.70,
+                },
+            )
+            self.assertEqual(news_rule_resp.status_code, 201)
+            self.assertEqual(news_rule_resp.json()["condition_type"], "NEWS_DIP_RISK")
+
+            bad_news_rule = self.client.post(
+                "/api/v1/alerts",
+                json={
+                    "ticker": "AAPL",
+                    "condition_type": "NEWS_DIP_RISK",
+                    "target_value": 2.5,
+                },
+            )
+            self.assertEqual(bad_news_rule.status_code, 422)
+
     def test_portfolio_summary_concentration_and_dividends(self) -> None:
         sector_rows = [
             {"sector": "Technology", "market_value": 6000.0},
@@ -221,3 +242,43 @@ class TestBffEndpoints(unittest.TestCase):
         self.assertEqual(resp.status_code, 200)
         self.assertIn("bff_redis_cache_hits_total", resp.text)
         self.assertIn("bff_redis_cache_misses_total", resp.text)
+
+    def test_ingest_breaking_news_scores_persists_and_publishes(self) -> None:
+        inserted_docs: list[dict[str, Any]] = []
+        published_events: list[tuple[str, dict[str, Any]]] = []
+
+        class _FakePublisher:
+            async def publish(self, routing_key: str, payload: dict[str, Any]) -> None:
+                published_events.append((routing_key, payload))
+
+        async def _fake_earnings(_db: Any, _ticker: str) -> tuple[dict[str, Any] | None, list[dict[str, Any]]]:
+            return {"quarter": "Q3 2026", "margin_pct": 24.0, "prev_margin_pct": 26.0}, []
+
+        async def _fake_insert(_db: Any, item: dict[str, Any]) -> None:
+            inserted_docs.append(item)
+
+        app.state.event_publisher = _FakePublisher()
+        try:
+            with (
+                patch("routers.news.get_earnings_and_news", side_effect=_fake_earnings),
+                patch("routers.news.insert_market_news", side_effect=_fake_insert),
+            ):
+                resp = self.client.post(
+                    "/api/v1/news",
+                    json={
+                        "ticker": "aapl",
+                        "headline": "Apple faces SEC probe and cuts guidance on margin pressure",
+                    },
+                )
+        finally:
+            app.state.event_publisher = None
+
+        self.assertEqual(resp.status_code, 201)
+        body = resp.json()
+        self.assertEqual(body["news"]["ticker"], "AAPL")
+        self.assertEqual(body["news"]["sentiment"], "negative")
+        self.assertGreaterEqual(body["dip_risk_score"], 0.7)
+        self.assertTrue(body["published_to_bus"])
+        self.assertEqual(len(inserted_docs), 1)
+        self.assertEqual(len(published_events), 1)
+        self.assertEqual(published_events[0][0], "news.published")
