@@ -16,7 +16,7 @@
     "@stock-pulse/mfe-earnings": "*",
     "@stock-pulse/mfe-portfolio": "*",
     "@stock-pulse/mfe-watchlist": "*",
-    "expo": "~58.1.3",
+    "expo": "~59.0.2",
     "expo-status-bar": "~58.0.6",
     "react": "19.3.0",
     "react-dom": "19.3.0",
